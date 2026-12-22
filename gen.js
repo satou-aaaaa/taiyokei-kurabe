@@ -233,13 +233,23 @@
       mame: (() => { if (q.kind === "mame" || !q.at || q.at.length !== 1 || !PLANETS[q.at[0]]) return ""; const ms = PMAME[PLANETS[q.at[0]].n] || []; return ms.length ? ms[seedOf("mame:" + tag) % ms.length] : ""; })() };
   }
   const pickKey = (R, kind) => { const ks = keysOf(kind); return ks[Math.floor(R() * ks.length)]; };
+
+  // part:hardPick:begin（shared-workflows の template/parts/data/hardPick.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function hardPick(date, pool, extra, n) { const ord = (a) => a.slice().sort((x, y) => seedOf("hard-order:" + x) - seedOf("hard-order:" + y)), p = ord(pool), e = ord(extra || []); while (p.length < 2 * n && e.length) p.push(e.shift()); const s = (Math.floor(Date.parse(date) / 864e5) * n) % p.length; return Array.from({ length: Math.min(n, p.length) }, (_, i) => p[(s + i) % p.length]); }
+  // part:hardPick:end
+  // 上級の種類：HARD_FRESH（2026-12-25）以降は、むずかしい種類を日ごとに回して選び、前の日と重ならないようにする（足りない分はふつうの種類から足す）。
+  // 2026-12-22 おもしろさの見直し：上級が前の日と同じ種類 60%台。それより前の日は変えない
+  const HARD_FRESH = "2026-12-25";
+  const hardKinds = (date) => hardPick(date, kindsOn(2, date), kindsOn(1, date), 3);
   // 今日の5問：やさしい2・ふつう2・むずかしい1（種類は重ねない）。日付の種で決まり、だれでも同じ
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOn(0, date), 2), m = pickN(R, kindsOn(1, date), 2), h = pickN(R, kindsOn(2, date), 1);
+    const HK = date >= HARD_FRESH ? hardKinds(date) : [];
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOn(0, date), 2), m = pickN(R, kindsOn(1, date), 2), h = pickN(R, kindsOn(2, date).filter((x) => !HK.includes(x)), 1);
     return [...e, ...m, ...h].map((k) => pickKey(R, k));
   }
   // 上級：むずかしい3問（今日のむずかしいと別の種類）
   function hardTags(date) {
+    if (date >= HARD_FRESH) { const R = rng(seedOf("hard:" + date)); return hardKinds(date).map((k) => pickKey(R, k, date)); }
     const dh = BANK[dailyTags(date)[4]].kind, R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOn(2, date).filter((x) => x !== dh), 3);
     return h.map((k) => pickKey(R, k));
   }
